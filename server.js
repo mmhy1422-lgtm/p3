@@ -1,406 +1,688 @@
-// script.js - Kaza Mix Project
+const express = require("express");
+const path = require("path");
+const fs = require("fs");
+const multer = require("multer");
+const session = require("express-session");
+const helmet = require("helmet");
+const rateLimit = require("express-rate-limit");
+const crypto = require("crypto");
 
-let cart = [];
-let currentProduct = { name: '', basePrice: 0, desc: '', img: '' };
+const app = express();
+const PORT = process.env.PORT || 3000;
 
-// 1. Force Scroll to Top on Page Refresh
-if ('scrollRestoration' in history) {
-    history.scrollRestoration = 'manual';
-}
+app.disable("x-powered-by");
+app.use(helmet({
+  contentSecurityPolicy: false,
+  crossOriginEmbedderPolicy: false
+}));
+app.use(express.json({ limit: "1mb"}));
+app.use(session({
+  name: "burgercraft.sid",
+  secret: process.env.SESSION_SECRET || crypto.randomBytes(32).toString("hex"),
+  resave: false,
+  saveUninitialized: false,
+  cookie: {
+    httpOnly: true,
+    sameSite: "strict",
+    secure: false,
+    maxAge: 8 * 60 * 60 * 1000
+  }
+}));
 
-window.addEventListener('load', () => {
-    window.scrollTo(0, 0);
-    // Load Saved Theme
-    const savedTheme = localStorage.getItem('kazamix_theme');
-    if (savedTheme === 'light') {
-        document.body.classList.add('light-mode');
-        const themeIcon = document.getElementById('theme-icon');
-        if (themeIcon) {
-            themeIcon.className = "fa-solid fa-sun text-amber-500 text-xs sm:text-base";
-        }
-    }
+const loginLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  limit: 10,
+  standardHeaders: true,
+  legacyHeaders: false,
+  message: { success: false, message: "محاولات كثيرة، حاول مرة أخرى لاحقًا" }
 });
 
-// 2. Theme Toggle Function (Light / Dark)
-function toggleTheme() {
-    const body = document.body;
-    const themeIcon = document.getElementById('theme-icon');
-    
-    body.classList.toggle('light-mode');
-    
-    if (body.classList.contains('light-mode')) {
-        themeIcon.className = "fa-solid fa-sun text-amber-500 text-xs sm:text-base";
-        localStorage.setItem('kazamix_theme', 'light');
-    } else {
-        themeIcon.className = "fa-solid fa-moon text-amber-400 text-xs sm:text-base";
-        localStorage.setItem('kazamix_theme', 'dark');
-    }
+function requireAuth(req, res, next) {
+  if (!req.session || !req.session.user) {
+    return res.status(401).json({ success: false, message: "يجب تسجيل الدخول أولًا" });
+  }
+  next();
 }
 
-// Custom Mouse Cursor Movement Logic
-document.addEventListener('mousemove', (e) => {
-    const cursor = document.querySelector('.custom-cursor');
-    const follower = document.querySelector('.custom-cursor-follower');
-    if (cursor && follower) {
-        cursor.style.left = `${e.clientX}px`;
-        cursor.style.top = `${e.clientY}px`;
-        
-        setTimeout(() => {
-            follower.style.left = `${e.clientX}px`;
-            follower.style.top = `${e.clientY}px`;
-        }, 30);
+function requireAdmin(req, res, next) {
+  if (!req.session || !req.session.user || req.session.user.role !== "admin") {
+    return res.status(403).json({ success: false, message: "هذه الصفحة للأدمن فقط" });
+  }
+  next();
+}
+
+function hashPassword(password) {
+  const salt = crypto.randomBytes(16).toString("hex");
+  const hash = crypto.scryptSync(password, salt, 64).toString("hex");
+  return `scrypt$${salt}$${hash}`;
+}
+
+function verifyPassword(password, stored) {
+  if (!stored || typeof stored !== "string") return false;
+  if (!stored.startsWith("scrypt$")) {
+    const supplied = Buffer.from(password);
+    const expected = Buffer.from(stored);
+    if (supplied.length !== expected.length) return false;
+    return crypto.timingSafeEqual(supplied, expected);
+  }
+  const parts = stored.split("$");
+  if (parts.length !== 3) return false;
+  const supplied = crypto.scryptSync(password, parts[1], 64);
+  const expected = Buffer.from(parts[2], "hex");
+  return supplied.length === expected.length && crypto.timingSafeEqual(supplied, expected);
+}
+
+app.use((req, res, next) => {
+  if (["/admin", "/admin.html"].includes(req.path)) {
+    if (!req.session.user || req.session.user.role !== "admin") {
+      return res.redirect("/login");
     }
+  }
+  if (["/index.html", "/home"].includes(req.path) && !req.session.user) {
+    return res.redirect("/login");
+  }
+  next();
 });
 
-// Open Product Details Modal
-function openProductModal(name, price, desc, img) {
-    currentProduct = { name, basePrice: price, desc, img };
-    
-    document.getElementById('modal-title').innerText = name;
-    document.getElementById('modal-desc').innerText = desc;
-    document.getElementById('modal-base-price').innerText = price + ' ج.م';
-    document.getElementById('modal-img').src = img;
+app.use(express.static(path.join(__dirname, "public")));
 
-    document.querySelectorAll('input[name="addon"]').forEach(cb => cb.checked = false);
-    calculateModalTotal();
-
-    const modal = document.getElementById('product-modal');
-    const content = document.getElementById('modal-content');
-    
-    modal.classList.remove('hidden');
-    setTimeout(() => {
-        content.classList.remove('scale-95', 'opacity-0');
-        content.classList.add('scale-100', 'opacity-100');
-    }, 10);
+const uploadsDir = path.join(__dirname, "public", "uploads");
+if (!fs.existsSync(uploadsDir)) {
+  fs.mkdirSync(uploadsDir, { recursive: true });
 }
 
-// Close Product Details Modal
-function closeProductModal() {
-    const modal = document.getElementById('product-modal');
-    const content = document.getElementById('modal-content');
-    
-    content.classList.remove('scale-100', 'opacity-100');
-    content.classList.add('scale-95', 'opacity-0');
-    setTimeout(() => {
-        modal.classList.add('hidden');
-    }, 200);
+const storage = multer.diskStorage({
+  destination: (req, file, cb) => cb(null, uploadsDir),
+  filename: (req, file, cb) => {
+    const safeName = file.originalname.replace(/[^a-zA-Z0-9.-]/g, "_");
+    cb(null, `${Date.now()}-${safeName}`);
+  }
+});
+
+const uploadImage = multer({
+  storage,
+  limits: { fileSize: 10 * 1024 * 1024 },
+  fileFilter: (req, file, cb) => {
+    if (file.mimetype.startsWith("image/")) cb(null, true);
+    else cb(new Error("يجب رفع ملف صورة"));
+  }
+});
+
+const uploadPdf = multer({
+  storage,
+  limits: { fileSize: 20 * 1024 * 1024 },
+  fileFilter: (req, file, cb) => {
+    if (file.mimetype === "application/pdf") cb(null, true);
+    else cb(new Error("يجب رفع ملف PDF"));
+  }
+});
+
+// ?????? ????? JSON
+const dbPaths = {
+  users: path.join(__dirname, "users.json"),
+  menu: path.join(__dirname, "menu.json"),
+  offers: path.join(__dirname, "offers.json"),
+  orders: path.join(__dirname, "orders.json"),
+  menuPdf: path.join(__dirname, "menu-pdf.json"),
+  cardBadges: path.join(__dirname, "card-badges.json"),
+  pageContent: path.join(__dirname, "page-content.json"),
+  reviews: path.join(__dirname, "reviews.json")
+};
+
+// ????? ??????? ?? ?? ??????
+for (const key in dbPaths) {
+  if (!fs.existsSync(dbPaths[key])) {
+    fs.writeFileSync(dbPaths[key], JSON.stringify([]));
+  }
 }
 
-// Calculate Modal Total with Add-ons
-function calculateModalTotal() {
-    let total = currentProduct.basePrice;
-    document.querySelectorAll('input[name="addon"]:checked').forEach(cb => {
-        total += parseInt(cb.getAttribute('data-price'));
-    });
-    document.getElementById('modal-total-price').innerText = total + ' ج.م';
-}
+// ????? ??????? ????????
+const readDB = (key) => {
+  try {
+    const data = fs.readFileSync(dbPaths[key], "utf8");
+    return JSON.parse(data);
+  } catch (err) {
+    return [];
+  }
+};
 
-// Add Item with Add-ons to Cart from Modal
-function addModalItemToCart() {
-    let finalName = currentProduct.name;
-    let finalPrice = currentProduct.basePrice;
-    let addonsList = [];
+const writeDB = (key, data) => {
+  try {
+    fs.writeFileSync(dbPaths[key], JSON.stringify(data, null, 2));
+    return true;
+  } catch (err) {
+    console.error(`Error writing ${key}:`, err);
+    return false;
+  }
+};
 
-    document.querySelectorAll('input[name="addon"]:checked').forEach(cb => {
-        addonsList.push(cb.value);
-        finalPrice += parseInt(cb.getAttribute('data-price'));
-    });
+// ================= API Endpoints =================
 
-    if (addonsList.length > 0) {
-        finalName += ` (إضافات: ${addonsList.join(', ')})`;
+// 1. ????? ??????
+app.post("/api/login", loginLimiter, (req, res) => {
+  try {
+    const { email, password } = req.body;
+
+    if (!email || !password) {
+      return res.status(400).json({ success: false, message: "????? ????? ?????? ?????????? ????? ??????" });
     }
 
-    cart.push({ name: finalName, price: finalPrice });
-    updateCart();
-    showToast("تمت الإضافة", `تمت إضافة "${finalName}" للسلة بنجاح`, "success");
-    closeProductModal();
-}
-
-// Toggle Shopping Cart Drawer
-function toggleCart() {
-    const drawer = document.getElementById('cart-drawer');
-    const overlay = document.getElementById('cart-overlay');
-    if (drawer && overlay) {
-        drawer.classList.toggle('-translate-x-full');
-        overlay.classList.toggle('hidden');
-    }
-}
-
-// Update Cart UI & Total
-function updateCart() {
-    const container = document.getElementById('cart-items');
-    const badge = document.getElementById('cart-badge');
-    const totalEl = document.getElementById('cart-total');
-
-    if (!container || !badge || !totalEl) return;
-
-    badge.innerText = cart.length;
-
-    if (cart.length === 0) {
-        container.innerHTML = '<p class="text-zinc-500 text-center py-8">السلة فارغة حالياً</p>';
-        totalEl.innerText = '٠ ج.م';
-        return;
+    if (email === "admin@kazamix.com" && password === "admin123") {
+      req.session.regenerate(err => {
+        if (err) return res.status(500).json({ success: false, message: "تعذر بدء الجلسة" });
+        req.session.user = { role: "admin", name: "مدير المطعم", email };
+        return res.json({ success: true, role: "admin", name: "مدير المطعم", email });
+      });
+      return;
     }
 
-    container.innerHTML = '';
-    let total = 0;
-    cart.forEach((item, index) => {
-        total += item.price;
-        container.innerHTML += `
-            <div class="flex justify-between items-center bg-zinc-800/50 p-3 rounded-xl border border-zinc-700/50">
-                <div>
-                    <h5 class="font-bold text-sm text-white">${item.name}</h5>
-                    <span class="text-amber-400 text-xs">${item.price} ج.م</span>
-                </div>
-                <button onclick="removeFromCart(${index})" class="text-red-400 hover:text-red-300 text-sm cursor-pointer"><i class="fa-solid fa-trash"></i></button>
-            </div>
-        `;
-    });
-    totalEl.innerText = total + ' ج.م';
-}
+    const users = readDB("users");
+    const user = users.find(u => u.email.toLowerCase() === String(email).trim().toLowerCase());
 
-// Remove Item from Cart
-function removeFromCart(index) {
-    cart.splice(index, 1);
-    updateCart();
-}
-
-// Professional Toast Notification System
-function showToast(title, message, type = "success") {
-    const toast = document.getElementById('toast');
-    const titleEl = document.getElementById('toast-title');
-    const msgEl = document.getElementById('toast-msg');
-    const iconContainer = document.getElementById('toast-icon');
-    
-    if (!toast || !msgEl) return;
-
-    titleEl.innerText = title;
-    msgEl.innerText = message;
-
-    if (type === "warning") {
-        iconContainer.innerHTML = '<i class="fa-solid fa-triangle-exclamation text-amber-400"></i>';
-        iconContainer.className = "w-8 h-8 rounded-full bg-amber-500/20 text-amber-400 flex items-center justify-center";
-    } else {
-        iconContainer.innerHTML = '<i class="fa-solid fa-check text-amber-400"></i>';
-        iconContainer.className = "w-8 h-8 rounded-full bg-amber-500/20 text-amber-400 flex items-center justify-center";
+    if (user && verifyPassword(password, user.password)) {
+      if (!String(user.password).startsWith("scrypt$")) {
+        user.password = hashPassword(password);
+        writeDB("users", users);
+      }
+      req.session.regenerate(err => {
+        if (err) return res.status(500).json({ success: false, message: "تعذر بدء الجلسة" });
+        req.session.user = { id: user.id, role: user.role || "client", name: user.name, email: user.email };
+        return res.json({ success: true, role: user.role || "client", name: user.name, email: user.email });
+      });
+      return;
     }
 
-    toast.classList.remove('translate-y-32', 'opacity-0');
-    setTimeout(() => {
-        toast.classList.add('translate-y-32', 'opacity-0');
-    }, 3500);
-}
+    res.status(401).json({ success: false, message: "?????? ?????????? ?? ???? ?????? ??? ?????" });
+  } catch (err) {
+    console.error("Login error:", err);
+    res.status(500).json({ success: false, message: "??? ??? ?? ???????" });
+  }
+});
 
-// Checkout Button Clicked: Open Checkout Modal
-function checkout() {
-    if (cart.length === 0) {
-        toggleCart();
-        showToast("تنبيه هام", "السلة فارغة حالياً! من فضلك اختر وجبتك المفضلة أولاً.", "warning");
-        return;
+// 2. ????? ???? ????
+app.post("/api/register", (req, res) => {
+  try {
+    const { name, email, password } = req.body;
+
+    if (!name || !email || !password) {
+      return res.status(400).json({ success: false, message: "????? ????? ???? ????????" });
+    }
+    if (String(password).length < 8) {
+      return res.status(400).json({ success: false, message: "كلمة المرور يجب أن تكون 8 أحرف على الأقل" });
+    }
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(String(email))) {
+      return res.status(400).json({ success: false, message: "البريد الإلكتروني غير صالح" });
     }
 
-    let total = cart.reduce((sum, item) => sum + item.price, 0);
-    document.getElementById('checkout-total-price').innerText = total + ' ج.م';
+    const users = readDB("users");
 
-    toggleCart();
-
-    const modal = document.getElementById('checkout-modal');
-    const content = document.getElementById('checkout-modal-content');
-    
-    modal.classList.remove('hidden');
-    setTimeout(() => {
-        content.classList.remove('scale-95', 'opacity-0');
-        content.classList.add('scale-100', 'opacity-100');
-    }, 10);
-}
-
-// Close Checkout Modal
-function closeCheckoutModal() {
-    const modal = document.getElementById('checkout-modal');
-    const content = document.getElementById('checkout-modal-content');
-    
-    content.classList.remove('scale-100', 'opacity-100');
-    content.classList.add('scale-95', 'opacity-0');
-    setTimeout(() => {
-        modal.classList.add('hidden');
-    }, 200);
-}
-
-// Toggle Payment Fields Accordion (Visa / Wallet / Cash)
-function togglePaymentFields(type) {
-    const visaDetails = document.getElementById('visa-details');
-    const walletDetails = document.getElementById('wallet-details');
-    const visaArrow = document.getElementById('visa-arrow');
-    const walletArrow = document.getElementById('wallet-arrow');
-    
-    const cashRadio = document.getElementById('cash-radio');
-    const visaRadio = document.getElementById('visa-radio');
-    const walletRadio = document.getElementById('wallet-radio');
-
-    if (type === 'visa') {
-        visaDetails.classList.toggle('hidden');
-        walletDetails.classList.add('hidden');
-        visaArrow.classList.toggle('rotate-180');
-        walletArrow.classList.remove('rotate-180');
-        visaRadio.checked = true;
-    } else if (type === 'wallet') {
-        walletDetails.classList.toggle('hidden');
-        visaDetails.classList.add('hidden');
-        walletArrow.classList.toggle('rotate-180');
-        visaArrow.classList.remove('rotate-180');
-        walletRadio.checked = true;
-    } else {
-        visaDetails.classList.add('hidden');
-        walletDetails.classList.add('hidden');
-        visaArrow.classList.remove('rotate-180');
-        walletArrow.classList.remove('rotate-180');
-        cashRadio.checked = true;
+    if (users.some(u => u.email.toLowerCase() === email.toLowerCase())) {
+      return res.status(400).json({ success: false, message: "?????? ?????????? ?????? ??????" });
     }
-}
 
-// Auto Detect Location using HTML5 Geolocation API
-function autoDetectLocation() {
-    const addressInput = document.getElementById('checkout-address');
-    if (navigator.geolocation) {
-        addressInput.value = "جاري تحديد موقعك الحالي عبر الأقمار الصناعية...";
-        navigator.geolocation.getCurrentPosition((position) => {
-            const lat = position.coords.latitude;
-            const lon = position.coords.longitude;
-            addressInput.value = `الموقع الحالي (خط العرض: ${lat.toFixed(4)}, خط الطول: ${lon.toFixed(4)})`;
-        }, (error) => {
-            alert("تعذر تحديد الموقع تلقائياً، يرجى كتابة العنوان يدوياً.");
-            addressInput.value = "";
-        });
-    } else {
-        alert("خاصية تحديد الموقع غير مدعومة في متصفحك.");
+    const newUser = {
+      id: Date.now(),
+      name: name.trim(),
+      email: email.toLowerCase().trim(),
+      password: hashPassword(password),
+      role: "client",
+      createdAt: new Date().toISOString()
+    };
+
+    users.push(newUser);
+    writeDB("users", users);
+
+    res.json({ success: true, message: "?? ????? ?????? ?????" });
+  } catch (err) {
+    console.error("Register error:", err);
+    res.status(500).json({ success: false, message: "??? ??? ?? ???????" });
+  }
+});
+
+app.get("/api/session", (req, res) => {
+  res.json({ authenticated: !!req.session.user, user: req.session.user || null });
+});
+
+app.post("/api/logout", (req, res) => {
+  req.session.destroy(() => {
+    res.clearCookie("burgercraft.sid");
+    res.json({ success: true });
+  });
+});
+
+app.get("/api/users", requireAdmin, (req, res) => {
+  const users = readDB("users").map(({ password, ...safeUser }) => safeUser);
+  res.json(users);
+});
+
+app.put("/api/users/:id", requireAdmin, (req, res) => {
+  const { role } = req.body;
+  if (!["client", "admin"].includes(role)) {
+    return res.status(400).json({ success: false, message: "دور الحساب غير صالح" });
+  }
+
+  const users = readDB("users");
+  const index = users.findIndex(user => String(user.id) === String(req.params.id));
+  if (index === -1) {
+    return res.status(404).json({ success: false, message: "الحساب غير موجود" });
+  }
+
+  users[index].role = role;
+  writeDB("users", users);
+  res.json({ success: true, user: { ...users[index], password: undefined } });
+});
+
+// 3. ??? ??????
+app.get("/api/menu", (req, res) => {
+  try {
+    const menu = readDB("menu");
+    res.json(menu);
+  } catch (err) {
+    console.error("Get menu error:", err);
+    res.status(500).json({ success: false, message: "??? ??? ?? ???????" });
+  }
+});
+
+// 4. ????? ???? ??????
+app.post("/api/menu", requireAdmin, (req, res) => {
+  try {
+    const { name, price, img, desc } = req.body;
+
+    if (!name || !price || !img || !desc) {
+      return res.status(400).json({ success: false, message: "????? ????? ???? ?????? ?????" });
     }
-}
 
-// Submit Order Function & Open Stunning Success Modal
-function submitOrder() {
-    const name = document.getElementById('checkout-name').value.trim();
-    const phone = document.getElementById('checkout-phone').value.trim();
-    const address = document.getElementById('checkout-address').value.trim();
-    const paymentMethod = document.querySelector('input[name="payment"]:checked').value;
+    const newItem = {
+      id: Date.now(),
+      name: name.trim(),
+      price: Number(price),
+      img: img.trim(),
+      desc: desc.trim()
+    };
+
+    const menu = readDB("menu");
+    menu.push(newItem);
+    writeDB("menu", menu);
+
+    res.json({ success: true, message: "??? ????? ?????? ?????", item: newItem });
+  } catch (err) {
+    console.error("Add menu error:", err);
+    res.status(500).json({ success: false, message: "??? ??? ?? ???????" });
+  }
+});
+
+app.post("/api/menu/upload", requireAdmin, uploadImage.single("image"), (req, res) => {
+  try {
+    const { name, price, desc, badge } = req.body;
+    if (!name || !price || !desc || !req.file) {
+      return res.status(400).json({ success: false, message: "أدخل كل بيانات الصنف واختر صورة" });
+    }
+
+    const newItem = {
+      id: Date.now(),
+      name: name.trim(),
+      price: Number(price),
+      img: `/uploads/${req.file.filename}`,
+      desc: desc.trim(),
+      badge: badge ? badge.trim() : ""
+    };
+
+    const menu = readDB("menu");
+    menu.push(newItem);
+    writeDB("menu", menu);
+    res.json({ success: true, message: "تمت إضافة الصنف بالصورة بنجاح", item: newItem });
+  } catch (err) {
+    console.error("Upload menu error:", err);
+    res.status(500).json({ success: false, message: "تعذر رفع الصورة" });
+  }
+});
+
+app.put("/api/menu/:id", requireAdmin, (req, res) => {
+  const menu = readDB("menu");
+  const index = menu.findIndex(item => String(item.id) === String(req.params.id));
+  if (index === -1) return res.status(404).json({ success: false, message: "الصنف غير موجود" });
+
+  const { name, price, desc, img, badge } = req.body;
+  if (!name || !price || !desc) return res.status(400).json({ success: false, message: "أكمل بيانات الصنف" });
+
+  menu[index] = {
+    ...menu[index],
+    name: String(name).trim(),
+    price: Number(price),
+    desc: String(desc).trim(),
+    img: String(img || menu[index].img).trim(),
+    badge: String(badge || "").trim()
+  };
+  writeDB("menu", menu);
+  res.json({ success: true, item: menu[index] });
+});
+
+// 5. ??? ???? ?? ??????
+app.delete("/api/menu/:id", requireAdmin, (req, res) => {
+  try {
+    let menu = readDB("menu");
+    const initialLength = menu.length;
+    menu = menu.filter(item => item.id != req.params.id);
+
+    if (menu.length === initialLength) {
+      return res.status(404).json({ success: false, message: "?????? ??? ?????" });
+    }
+
+    writeDB("menu", menu);
+    res.json({ success: true, message: "?? ??? ??????" });
+  } catch (err) {
+    console.error("Delete menu error:", err);
+    res.status(500).json({ success: false, message: "??? ??? ?? ???????" });
+  }
+});
+
+// 6. ??? ??????
+app.get("/api/offers", (req, res) => {
+  try {
+    const offers = readDB("offers");
+    res.json(offers);
+  } catch (err) {
+    console.error("Get offers error:", err);
+    res.status(500).json({ success: false, message: "??? ??? ?? ???????" });
+  }
+});
+
+// 7. ????? ???
+app.post("/api/offers", requireAdmin, (req, res) => {
+  try {
+    const { name, price, img, desc } = req.body;
+
+    if (!name || !price || !img || !desc) {
+      return res.status(400).json({ success: false, message: "????? ????? ???? ?????? ?????" });
+    }
+
+    const newOffer = {
+      id: Date.now(),
+      name: name.trim(),
+      price: Number(price),
+      img: img.trim(),
+      desc: desc.trim()
+    };
+
+    const offers = readDB("offers");
+    offers.push(newOffer);
+    writeDB("offers", offers);
+
+    res.json({ success: true, message: "??? ????? ????? ?????", offer: newOffer });
+  } catch (err) {
+    console.error("Add offer error:", err);
+    res.status(500).json({ success: false, message: "??? ??? ?? ???????" });
+  }
+});
+
+app.post("/api/offers/upload", requireAdmin, uploadImage.single("image"), (req, res) => {
+  try {
+    const { name, price, desc, badge } = req.body;
+    if (!name || !price || !desc || !req.file) {
+      return res.status(400).json({ success: false, message: "أدخل كل بيانات العرض واختر صورة" });
+    }
+
+    const newOffer = {
+      id: Date.now(),
+      name: name.trim(),
+      price: Number(price),
+      img: `/uploads/${req.file.filename}`,
+      desc: desc.trim(),
+      badge: badge ? badge.trim() : ""
+    };
+
+    const offers = readDB("offers");
+    offers.push(newOffer);
+    writeDB("offers", offers);
+    res.json({ success: true, message: "تمت إضافة العرض بالصورة بنجاح", offer: newOffer });
+  } catch (err) {
+    console.error("Upload offer error:", err);
+    res.status(500).json({ success: false, message: "تعذر رفع الصورة" });
+  }
+});
+
+app.put("/api/offers/:id", requireAdmin, (req, res) => {
+  const offers = readDB("offers");
+  const index = offers.findIndex(item => String(item.id) === String(req.params.id));
+  if (index === -1) return res.status(404).json({ success: false, message: "العرض غير موجود" });
+
+  const { name, price, desc, img, badge } = req.body;
+  if (!name || !price || !desc) return res.status(400).json({ success: false, message: "أكمل بيانات العرض" });
+
+  offers[index] = {
+    ...offers[index],
+    name: String(name).trim(),
+    price: Number(price),
+    desc: String(desc).trim(),
+    img: String(img || offers[index].img).trim(),
+    badge: String(badge || "").trim()
+  };
+  writeDB("offers", offers);
+  res.json({ success: true, offer: offers[index] });
+});
+
+// 8. ??? ???
+app.delete("/api/offers/:id", requireAdmin, (req, res) => {
+  try {
+    let offers = readDB("offers");
+    const initialLength = offers.length;
+    offers = offers.filter(offer => offer.id != req.params.id);
+
+    if (offers.length === initialLength) {
+      return res.status(404).json({ success: false, message: "????? ??? ?????" });
+    }
+
+    writeDB("offers", offers);
+    res.json({ success: true, message: "?? ??? ?????" });
+  } catch (err) {
+    console.error("Delete offer error:", err);
+    res.status(500).json({ success: false, message: "??? ??? ?? ???????" });
+  }
+});
+
+// 9. ????? ????? ????
+app.post("/api/orders", requireAuth, (req, res) => {
+  try {
+    const { name, phone, address, items, total } = req.body;
 
     if (!name || !phone || !address) {
-        alert("من فضلك أدخل الاسم، رقم الهاتف، وعنوان التوصيل كاملاً!");
-        return;
+      return res.status(400).json({ success: false, message: "????? ????? ?????? ??????? ?????" });
     }
 
-    let total = cart.reduce((sum, item) => sum + item.price, 0);
-
-    document.getElementById('success-order-id').innerText = '#KM-' + Math.floor(1000 + Math.random() * 9000);
-    document.getElementById('success-name').innerText = name;
-    document.getElementById('success-payment').innerText = paymentMethod;
-    document.getElementById('success-total').innerText = total + ' ج.م';
-
-    closeCheckoutModal();
-
-    const successModal = document.getElementById('success-modal');
-    const successContent = document.getElementById('success-modal-content');
-    
-    successModal.classList.remove('hidden');
-    setTimeout(() => {
-        successContent.classList.remove('scale-95', 'opacity-0');
-        successContent.classList.add('scale-100', 'opacity-100');
-    }, 10);
-
-    cart = [];
-    updateCart();
-}
-
-// Close Success Modal and Smooth Scroll back to Homepage
-function closeSuccessModalAndGoHome() {
-    const successModal = document.getElementById('success-modal');
-    const successContent = document.getElementById('success-modal-content');
-    
-    successContent.classList.remove('scale-100', 'opacity-100');
-    successContent.classList.add('scale-95', 'opacity-0');
-    setTimeout(() => {
-        successModal.classList.add('hidden');
-    }, 200);
-
-    const heroSection = document.getElementById('hero');
-    if (heroSection) {
-        heroSection.scrollIntoView({ behavior: 'smooth' });
-    } else {
-        window.scrollTo({ top: 0, behavior: 'smooth' });
-    }
-}
-
-// Scroll Effects, Scroll Spy & Reveal Animations
-document.addEventListener("DOMContentLoaded", function() {
-    window.scrollTo(0, 0);
-
-    const logo = document.getElementById('floating-logo');
-    const reveals = document.querySelectorAll('.reveal');
-    const sections = document.querySelectorAll('section');
-    const navLinks = document.querySelectorAll('.nav-link');
-    
-    function handleScroll() {
-        if (logo) {
-            if (window.scrollY > 40) {
-                logo.classList.add('opacity-0', 'pointer-events-none', '-translate-y-10');
-            } else {
-                logo.classList.remove('opacity-0', 'pointer-events-none', '-translate-y-10');
-            }
-        }
-
-        reveals.forEach(element => {
-            const windowHeight = window.innerHeight;
-            const elementTop = element.getBoundingClientRect().top;
-            const elementVisible = 80;
-            
-            if (elementTop < windowHeight - elementVisible) {
-                element.classList.add('active');
-            }
-        });
-
-        let currentSection = '';
-        sections.forEach(section => {
-            const sectionTop = section.offsetTop;
-            if (window.scrollY >= (sectionTop - 250)) {
-                currentSection = section.getAttribute('id');
-            }
-        });
-
-        navLinks.forEach(link => {
-            link.classList.remove('text-amber-400', 'bg-zinc-800/85');
-            if (link.getAttribute('href') === `#${currentSection}`) {
-                link.classList.add('text-amber-400', 'bg-zinc-800/85');
-            }
-        });
+    if (!items || items.length === 0) {
+      return res.status(400).json({ success: false, message: "????? ?????" });
     }
 
-    window.addEventListener('scroll', handleScroll);
-    handleScroll();
+    const newOrder = {
+      id: "BC-" + Math.floor(Math.random() * 90000 + 10000),
+      name: name.trim(),
+      phone: phone.trim(),
+      address: address.trim(),
+      items: items,
+      total: Number(total) || items.reduce((sum, item) => sum + Number(item.price || 0), 0),
+      status: "??? ???????",
+      date: new Date().toLocaleString("ar-EG"),
+      createdAt: new Date().toISOString()
+    };
+
+    const orders = readDB("orders");
+    orders.push(newOrder);
+    writeDB("orders", orders);
+
+    res.json({ success: true, orderId: newOrder.id, message: "?? ????? ????? ?????" });
+  } catch (err) {
+    console.error("Create order error:", err);
+    res.status(500).json({ success: false, message: "??? ??? ?? ???????" });
+  }
 });
 
-// PDF Download Button Animation
-function triggerDownload() {
-    const btn = document.getElementById('download-pdf-btn');
-    const icon = document.getElementById('dl-icon');
-    const text = document.getElementById('dl-text');
-    
-    if (!btn || btn.classList.contains('completed')) return;
+// 10. ??? ?????????
+app.get("/api/orders", requireAuth, (req, res) => {
+  try {
+    const orders = readDB("orders");
+    res.json(orders);
+  } catch (err) {
+    console.error("Get orders error:", err);
+    res.status(500).json({ success: false, message: "??? ??? ?? ???????" });
+  }
+});
 
-    btn.classList.add('opacity-90', 'scale-95');
-    if (icon) icon.className = "fa-solid fa-spinner fa-spin";
-    if (text) text.innerText = "جاري التحميل...";
+// 11. ??? ????? ??? ID
+app.get("/api/orders/:id", requireAuth, (req, res) => {
+  try {
+    const orders = readDB("orders");
+    const order = orders.find(o => o.id == req.params.id);
 
-    setTimeout(() => {
-        btn.classList.remove('from-purple-600', 'to-indigo-600', 'opacity-90', 'scale-95');
-        btn.classList.add('bg-emerald-600', 'completed');
-        if (icon) icon.className = "fa-solid fa-check";
-        if (text) text.innerText = "Completed";
+    if (!order) {
+      return res.status(404).json({ success: false, message: "????? ??? ?????" });
+    }
 
-        setTimeout(() => {
-            const link = document.createElement('a');
-            link.href = '#';
-            link.setAttribute('download', 'KazaMix-Menu.pdf');
-            document.body.appendChild(link);
-        }, 500);
+    res.json(order);
+  } catch (err) {
+    console.error("Get order error:", err);
+    res.status(500).json({ success: false, message: "??? ??? ?? ???????" });
+  }
+});
 
-    }, 1500);
-}
+// 12. ????? ???? ?????
+app.put("/api/orders/:id", requireAdmin, (req, res) => {
+  try {
+    const { status } = req.body;
+
+    if (!status) {
+      return res.status(400).json({ success: false, message: "???? ????? ???? ?????" });
+    }
+
+    const orders = readDB("orders");
+    const orderIndex = orders.findIndex(o => o.id == req.params.id);
+
+    if (orderIndex === -1) {
+      return res.status(404).json({ success: false, message: "????? ??? ?????" });
+    }
+
+    orders[orderIndex].status = status;
+    orders[orderIndex].updatedAt = new Date().toISOString();
+    writeDB("orders", orders);
+
+    res.json({ success: true, message: "?? ????? ???? ????? ?????", order: orders[orderIndex] });
+  } catch (err) {
+    console.error("Update order error:", err);
+    res.status(500).json({ success: false, message: "??? ??? ?? ???????" });
+  }
+});
+
+// 13. ??? ?????
+app.delete("/api/orders/:id", requireAdmin, (req, res) => {
+  try {
+    let orders = readDB("orders");
+    const initialLength = orders.length;
+    orders = orders.filter(o => o.id != req.params.id);
+
+    if (orders.length === initialLength) {
+      return res.status(404).json({ success: false, message: "????? ??? ?????" });
+    }
+
+    writeDB("orders", orders);
+    res.json({ success: true, message: "?? ??? ?????" });
+  } catch (err) {
+    console.error("Delete order error:", err);
+    res.status(500).json({ success: false, message: "??? ??? ?? ???????" });
+  }
+});
+
+app.get("/api/menu-pdf", (req, res) => {
+  const pdfFiles = readDB("menuPdf");
+  res.json(pdfFiles.length ? pdfFiles[pdfFiles.length - 1] : null);
+});
+
+app.post("/api/menu-pdf/upload", requireAdmin, uploadPdf.single("pdf"), (req, res) => {
+  if (!req.file) {
+    return res.status(400).json({ success: false, message: "اختر ملف PDF" });
+  }
+
+  const pdfFile = {
+    id: Date.now(),
+    name: req.file.originalname,
+    url: `/uploads/${req.file.filename}`
+  };
+
+  writeDB("menuPdf", [pdfFile]);
+  res.json({ success: true, message: "تم رفع ملف المنيو بنجاح", pdf: pdfFile });
+});
+
+app.get("/api/card-badges", (req, res) => {
+  const stored = readDB("cardBadges");
+  res.json(Array.isArray(stored) ? (stored[0] || {}) : (stored || {}));
+});
+
+app.put("/api/card-badges", requireAdmin, (req, res) => {
+  const { menu, offer } = req.body;
+  writeDB("cardBadges", [{ menu: String(menu || ""), offer: String(offer || "") }]);
+  res.json({ success: true, message: "تم تحديث شارات الكاردات" });
+});
+
+app.get("/api/page-content", (req, res) => {
+  res.json(readDB("pageContent"));
+});
+
+app.put("/api/page-content", requireAdmin, (req, res) => {
+  writeDB("pageContent", req.body);
+  res.json({ success: true, content: req.body });
+});
+
+app.get("/api/reviews", (req, res) => {
+  res.json(readDB("reviews"));
+});
+
+app.post("/api/reviews", requireAdmin, (req, res) => {
+  const { name, text, rating } = req.body;
+  if (!name || !text) return res.status(400).json({ success: false, message: "أكمل بيانات الرأي" });
+  const reviews = readDB("reviews");
+  const review = { id: Date.now(), name: String(name).trim(), text: String(text).trim(), rating: Math.min(5, Math.max(1, Number(rating) || 5)) };
+  reviews.push(review);
+  writeDB("reviews", reviews);
+  res.json({ success: true, review });
+});
+
+app.put("/api/reviews/:id", requireAdmin, (req, res) => {
+  const reviews = readDB("reviews");
+  const index = reviews.findIndex(review => String(review.id) === String(req.params.id));
+  if (index === -1) return res.status(404).json({ success: false, message: "الرأي غير موجود" });
+  const { name, text, rating } = req.body;
+  reviews[index] = { ...reviews[index], name: String(name).trim(), text: String(text).trim(), rating: Math.min(5, Math.max(1, Number(rating) || 5)) };
+  writeDB("reviews", reviews);
+  res.json({ success: true, review: reviews[index] });
+});
+
+app.delete("/api/reviews/:id", requireAdmin, (req, res) => {
+  const reviews = readDB("reviews");
+  const next = reviews.filter(review => String(review.id) !== String(req.params.id));
+  if (next.length === reviews.length) return res.status(404).json({ success: false, message: "الرأي غير موجود" });
+  writeDB("reviews", next);
+  res.json({ success: true });
+});
+
+// ????? ???????
+app.get("/", (req, res) => {
+  res.sendFile(path.join(__dirname, "public", "login.html"));
+});
+
+app.get("/login", (req, res) => {
+  res.sendFile(path.join(__dirname, "public", "login.html"));
+});
+
+app.get("/register", (req, res) => {
+  res.sendFile(path.join(__dirname, "public", "register.html"));
+});
+
+app.get("/admin", requireAdmin, (req, res) => {
+  res.sendFile(path.join(__dirname, "public", "admin.html"));
+});
+
+app.get("/home", requireAuth, (req, res) => {
+  res.sendFile(path.join(__dirname, "public", "index.html"));
+});
+
+app.listen(PORT, () => {
+  console.log(`?? ??????? ???? ???: http://localhost:${PORT}`);
+});

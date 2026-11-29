@@ -1,0 +1,130 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>BurgerCraft - تسجيل الدخول</title>
+    <!-- Tailwind CSS CDN -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- FontAwesome Icons -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <!-- Google Fonts Cairo -->
+    <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@300;400;600;700;900&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="style.css">
+</head>
+<body class="bg-zinc-950 text-zinc-100 min-h-screen flex items-center justify-center p-4 selection:bg-amber-500 selection:text-zinc-950 relative overflow-hidden">
+
+    <!-- Global Background Video -->
+    <div class="fixed inset-0 z-0 overflow-hidden pointer-events-none opacity-40">
+        <video autoplay muted loop playsinline class="w-full h-full object-cover">
+            <source src="pr.webm" type="video/webm">
+            <source src="pr-compatible.mp4" type="video/mp4">
+            متصفحك لا يدعم عرض الفيديو.
+        </video>
+        <div class="absolute inset-0 bg-zinc-950/70 backdrop-blur-[2px]"></div>
+    </div>
+
+    <!-- Ambient Glow Gradients -->
+    <div class="absolute -top-40 -right-40 w-96 h-96 bg-amber-500/20 rounded-full blur-[100px] pointer-events-none"></div>
+    <div class="absolute top-1/2 -left-40 w-96 h-96 bg-orange-600/15 rounded-full blur-[120px] pointer-events-none"></div>
+
+    <div class="bg-zinc-900/80 backdrop-blur-xl border border-white/10 p-8 rounded-[2.5rem] shadow-2xl max-w-md w-full relative z-10 space-y-6">
+        
+        <div class="text-center space-y-2">
+            <span class="text-3xl font-black tracking-wider bg-gradient-to-r from-amber-400 via-amber-500 to-orange-500 bg-clip-text text-transparent">Burger<span class="text-white">Craft</span></span>
+            <h1 class="text-2xl font-black text-white">مرحباً بك مجدداً!</h1>
+            <p class="text-zinc-400 text-sm">سجل دخولك لمتابعة طلباتك واستكشاف المنيو</p>
+        </div>
+
+        <form id="login-form" onsubmit="handleLogin(event)" class="space-y-4">
+            <div>
+                <label class="block text-xs font-bold text-zinc-300 mb-1">البريد الإلكتروني</label>
+                <input type="email" id="login-email" required placeholder="name@example.com" class="w-full bg-zinc-950/70 border border-zinc-800 rounded-xl px-4 py-3 text-sm text-white focus:border-amber-500 outline-none transition">
+            </div>
+            <div>
+                <label class="block text-xs font-bold text-zinc-300 mb-1">كلمة المرور</label>
+                <div class="relative">
+                    <input type="password" id="login-password" required minlength="8" placeholder="••••••••" class="w-full bg-zinc-950/70 border border-zinc-800 rounded-xl px-4 py-3 pr-12 text-sm text-white focus:border-amber-500 outline-none transition">
+                    <button type="button" onclick="togglePassword('login-password', this)" class="absolute left-3 top-1/2 -translate-y-1/2 text-zinc-400 hover:text-amber-400 transition" aria-label="إظهار كلمة المرور">
+                        <i class="fa-solid fa-eye"></i>
+                    </button>
+                </div>
+            </div>
+
+            <button type="submit" class="w-full bg-gradient-to-r from-amber-500 to-orange-500 text-zinc-950 font-extrabold py-3.5 rounded-xl transition shadow-lg shadow-amber-500/20 cursor-pointer hover:opacity-90">
+                تسجيل الدخول
+            </button>
+        </form>
+
+        <p class="text-center text-xs text-zinc-400">
+            ليس لديك حساب؟ <a href="register.html" class="text-amber-400 font-bold hover:underline">أنشئ حساباً جديداً</a>
+        </p>
+
+    </div>
+
+    <!-- Toast Notification -->
+    <div id="toast" class="fixed bottom-6 right-6 z-50 transform translate-y-32 opacity-0 transition-all duration-300 bg-zinc-900 border border-amber-500/40 text-white px-6 py-4 rounded-2xl shadow-2xl backdrop-blur-md flex items-center gap-3">
+        <div id="toast-icon" class="w-8 h-8 rounded-full bg-amber-500/20 text-amber-400 flex items-center justify-center"><i class="fa-solid fa-check"></i></div>
+        <div>
+            <h5 id="toast-title" class="font-bold text-sm">تم بنجاح</h5>
+            <p id="toast-msg" class="text-zinc-400 text-xs">رسالة توضيحية</p>
+        </div>
+    </div>
+
+    <script>
+        function togglePassword(inputId, button) {
+            const input = document.getElementById(inputId);
+            const icon = button.querySelector('i');
+            const isHidden = input.type === 'password';
+            input.type = isHidden ? 'text' : 'password';
+            icon.className = isHidden ? 'fa-solid fa-eye-slash' : 'fa-solid fa-eye';
+            button.setAttribute('aria-label', isHidden ? 'إخفاء كلمة المرور' : 'إظهار كلمة المرور');
+        }
+
+        async function handleLogin(e) {
+            e.preventDefault();
+            const email = document.getElementById('login-email').value;
+            const password = document.getElementById('login-password').value;
+
+            try {
+                const res = await fetch('/api/login', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ email, password })
+                });
+                const data = await res.json();
+
+                if (data.success) {
+                    localStorage.setItem('isLoggedIn', 'true');
+                    localStorage.setItem('userRole', data.role);
+                    localStorage.setItem('userName', data.name);
+
+                    showToast('مرحباً بك', 'تم تسجيل الدخول بنجاح، جاري تحويلك...');
+
+                    setTimeout(() => {
+                        if (data.role === 'admin') {
+                            window.location.href = 'admin.html'; // تحويل للداشبورد لو أدمن
+                        } else {
+                            window.location.href = 'index.html'; // تحويل للمتجر لو عميل
+                        }
+                    }, 1200);
+                } else {
+                    showToast('خطأ', data.message || 'بيانات الدخول غير صحيحة');
+                }
+            } catch (err) {
+                showToast('خطأ', 'تعذر الاتصال بالسيرفر');
+            }
+        }
+
+        function showToast(title, msg) {
+            const toast = document.getElementById('toast');
+            document.getElementById('toast-title').innerText = title;
+            document.getElementById('toast-msg').innerText = msg;
+            toast.classList.remove('translate-y-32', 'opacity-0');
+            setTimeout(() => {
+                toast.classList.add('translate-y-32', 'opacity-0');
+            }, 3000);
+        }
+    </script>
+</body>
+</html>

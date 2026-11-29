@@ -1,0 +1,170 @@
+/* ==========================================
+   1. الإعدادات العامة والخطوط
+   ========================================== */
+html {
+    scroll-behavior: smooth;
+}
+
+section[id] {
+    scroll-margin-top: 110px;
+}
+
+.section-entering {
+    animation: sectionFadeSlide 700ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+@keyframes sectionFadeSlide {
+    from {
+        opacity: 0;
+        transform: translateY(28px);
+    }
+    to {
+        opacity: 1;
+        transform: translateY(0);
+    }
+}
+
+.admin-label {
+    display: block;
+    margin-bottom: 0.25rem;
+    color: #a1a1aa;
+    font-size: 0.75rem;
+    font-weight: 700;
+}
+
+.admin-input {
+    width: 100%;
+    background: #09090b;
+    border: 1px solid #27272a;
+    border-radius: 0.75rem;
+    padding: 0.75rem 1rem;
+    color: #fff;
+    font-size: 0.875rem;
+    outline: none;
+    resize: vertical;
+}
+
+.admin-input:focus {
+    border-color: #f59e0b;
+}
+
+* {
+    box-sizing: border-box;
+    margin: 0;
+    padding: 0;
+    font-family: 'Cairo', sans-serif;
+}
+
+body {
+    background-color: #09090b;
+    color: #f4f4f5;
+    overflow-x: hidden;
+}
+
+/* ==========================================
+   2. تأثيرات الماوس المخصص (Custom Cursor)
+   ========================================== */
+.custom-cursor {
+    position: fixed;
+    width: 8px;
+    height: 8px;
+    background-color: #f59e0b;
+    border-radius: 50%;
+    pointer-events: none;
+    z-index: 9999;
+    transform: translate(-50%, -50%);
+    transition: transform 0.1s ease;
+    opacity: 0;
+}
+
+.custom-cursor-follower {
+    position: fixed;
+    width: 30px;
+    height: 30px;
+    border: 1px solid rgba(245, 158, 11, 0.5);
+    border-radius: 50%;
+    pointer-events: none;
+    z-index: 9998;
+    transform: translate(-50%, -50%);
+    transition: all 0.15s ease-out;
+    opacity: 0;
+}
+
+.cursor-active .custom-cursor,
+.cursor-active .custom-cursor-follower {
+    opacity: 1;
+}
+
+@media (pointer: fine) {
+    body, a, button, input, textarea, select {
+        cursor: default;
+    }
+}
+
+@media (pointer: coarse) {
+    .custom-cursor,
+    .custom-cursor-follower {
+        display: none !important;
+    }
+}
+
+/* ==========================================
+   3. أنيميشن الظهور الانسيابي (Scroll Reveal)
+   ========================================== */
+.reveal {
+    opacity: 0;
+    transform: translateY(40px);
+    transition: opacity 0.6s cubic-bezier(0.16, 1, 0.3, 1), transform 0.6s cubic-bezier(0.16, 1, 0.3, 1);
+    will-change: opacity, transform;
+}
+
+.reveal.active {
+    opacity: 1;
+    transform: translateY(0);
+}
+
+/* ==========================================
+   4. التأثيرات الجمالية والأزرار (Glow & Effects)
+   ========================================== */
+.glow-btn {
+    position: relative;
+    transition: all 0.3s ease;
+}
+
+.glow-btn:hover {
+    transform: translateY(-2px);
+    box-shadow: 0 0 20px rgba(245, 158, 11, 0.4);
+}
+
+/* تخصيص شريط التمرير (Scrollbar) */
+::-webkit-scrollbar {
+    width: 8px;
+}
+
+::-webkit-scrollbar-track {
+    background: #09090b;
+}
+
+::-webkit-scrollbar-thumb {
+    background: #27272a;
+    border-radius: 4px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+    background: #f59e0b;
+}
+
+/* ==========================================
+   5. تنسيق الحقول والنماذج (Forms & Inputs)
+   ========================================== */
+input:focus, select:focus, textarea:focus {
+    outline: none;
+    border-color: #f59e0b !important;
+}
+
+/* إخفاء أسهم حقول الأرقام لو وجدت */
+input[type=number]::-webkit-inner-spin-button, 
+input[type=number]::-webkit-outer-spin-button { 
+    -webkit-appearance: none; 
+    margin: 0; 
+}

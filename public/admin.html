@@ -1,0 +1,668 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>BurgerCraft - لوحة تحكم الأدمن</title>
+    <!-- Tailwind CSS CDN -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- FontAwesome Icons -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <!-- Google Fonts Cairo -->
+    <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@300;400;600;700;900&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="style.css">
+</head>
+<body class="bg-zinc-950 text-zinc-100 min-h-screen flex flex-col justify-between selection:bg-amber-500 selection:text-zinc-950">
+
+    <!-- Header -->
+    <header class="bg-zinc-900/80 backdrop-blur-md border-b border-zinc-800 p-4 sticky top-0 z-50 flex justify-between items-center max-w-7xl mx-auto w-full px-6">
+        <div class="flex items-center gap-3">
+            <span class="text-2xl font-black tracking-wider bg-gradient-to-r from-amber-400 to-orange-500 bg-clip-text text-transparent">Burger<span class="text-white">Craft</span></span>
+            <span class="bg-amber-500/20 text-amber-400 text-xs px-3 py-1 rounded-full font-bold border border-amber-500/30">لوحة التحكم (Admin)</span>
+        </div>
+        <button onclick="logout()" class="bg-red-500/10 hover:bg-red-500/20 text-red-400 border border-red-500/30 px-4 py-2 rounded-xl text-sm font-bold transition flex items-center gap-2 cursor-pointer">
+            <i class="fa-solid fa-right-from-bracket"></i> تسجيل الخروج
+        </button>
+    </header>
+
+    <!-- Main Dashboard Content -->
+    <main class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 w-full space-y-12">
+        
+        <!-- Stats / Overview -->
+        <div class="grid grid-cols-1 md:grid-cols-3 gap-6">
+            <div class="bg-zinc-900/60 border border-zinc-800 p-6 rounded-3xl space-y-2">
+                <span class="text-zinc-400 text-sm">إجمالي الأوردرات الواردة</span>
+                <h3 id="orders-count" class="text-3xl font-black text-white">0</h3>
+            </div>
+            <div class="bg-zinc-900/60 border border-zinc-800 p-6 rounded-3xl space-y-2">
+                <span class="text-zinc-400 text-sm">أصناف المنيو الحالية</span>
+                <h3 id="menu-count" class="text-3xl font-black text-amber-400">0</h3>
+            </div>
+            <div class="bg-zinc-900/60 border border-zinc-800 p-6 rounded-3xl space-y-2">
+                <span class="text-zinc-400 text-sm">حالة السيرفر</span>
+                <h3 class="text-3xl font-black text-emerald-400 flex items-center gap-2">
+                    <span class="w-3 h-3 bg-emerald-500 rounded-full animate-pulse"></span> متصل
+                </h3>
+            </div>
+        </div>
+
+        <!-- Homepage Content Management -->
+        <div class="bg-zinc-900/50 border border-zinc-800 p-6 sm:p-8 rounded-3xl space-y-5">
+            <div class="flex items-center gap-3">
+                <div class="w-10 h-10 rounded-xl bg-amber-500/20 text-amber-400 flex items-center justify-center"><i class="fa-solid fa-display"></i></div>
+                <h3 class="text-xl font-black text-white">تعديل عناصر الصفحة الرئيسية</h3>
+            </div>
+            <form onsubmit="savePageContent(event)" class="grid grid-cols-1 md:grid-cols-2 gap-4">
+                <div><label class="admin-label">عنوان القسم الرئيسي</label><input id="content-hero-title" class="admin-input"></div>
+                <div><label class="admin-label">النص المتدرج الرئيسي</label><input id="content-hero-highlight" class="admin-input"></div>
+                <div class="md:col-span-2"><label class="admin-label">وصف القسم الرئيسي</label><textarea id="content-hero-text" class="admin-input h-20"></textarea></div>
+                <div><label class="admin-label">عنوان العروض</label><input id="content-offers-title" class="admin-input"></div>
+                <div><label class="admin-label">وصف العروض</label><textarea id="content-offers-text" class="admin-input h-20"></textarea></div>
+                <div><label class="admin-label">شارة قسم قصتنا</label><input id="content-about-badge" class="admin-input"></div>
+                <div><label class="admin-label">عنوان قصتنا</label><input id="content-about-title" class="admin-input"></div>
+                <div class="md:col-span-2"><label class="admin-label">نص قصتنا</label><textarea id="content-about-text" class="admin-input h-24"></textarea></div>
+                <div class="md:col-span-2"><label class="admin-label">رابط صورة قصتنا</label><input id="content-about-image" class="admin-input"></div>
+                <div><label class="admin-label">عنوان المنيو</label><input id="content-menu-title" class="admin-input"></div>
+                <div><label class="admin-label">وصف المنيو</label><textarea id="content-menu-text" class="admin-input h-20"></textarea></div>
+                <div><label class="admin-label">عنوان آراء العملاء</label><input id="content-reviews-title" class="admin-input"></div>
+                <div><label class="admin-label">نص الفوتر</label><textarea id="content-footer-text" class="admin-input h-20"></textarea></div>
+                <div class="md:col-span-2"><button type="submit" class="bg-gradient-to-r from-amber-500 to-orange-500 text-zinc-950 font-extrabold px-6 py-3 rounded-xl cursor-pointer">حفظ عناصر الصفحة</button></div>
+            </form>
+        </div>
+
+        <!-- Manage homepage menu and offers -->
+        <div class="grid grid-cols-1 xl:grid-cols-2 gap-8">
+            <div class="bg-zinc-900/50 border border-zinc-800 p-6 rounded-3xl space-y-4">
+                <h3 class="text-xl font-black text-white">إدارة أصناف المنيو الظاهرة في الهوم</h3>
+                <div id="admin-menu-list" class="space-y-3 max-h-[420px] overflow-y-auto"></div>
+            </div>
+            <div class="bg-zinc-900/50 border border-zinc-800 p-6 rounded-3xl space-y-4">
+                <h3 class="text-xl font-black text-white">إدارة العروض الظاهرة في الهوم</h3>
+                <div id="admin-offers-list" class="space-y-3 max-h-[420px] overflow-y-auto"></div>
+            </div>
+        </div>
+
+        <!-- Reviews management -->
+        <div class="bg-zinc-900/50 border border-zinc-800 p-6 sm:p-8 rounded-3xl space-y-5">
+            <h3 class="text-xl font-black text-white">إدارة آراء العملاء</h3>
+            <form onsubmit="addReview(event)" class="grid grid-cols-1 md:grid-cols-4 gap-3">
+                <input id="review-name" required placeholder="اسم العميل" class="admin-input">
+                <input id="review-text" required placeholder="نص الرأي" class="admin-input md:col-span-2">
+                <input id="review-rating" required type="number" min="1" max="5" value="5" class="admin-input">
+                <button type="submit" class="md:col-span-4 bg-gradient-to-r from-amber-500 to-orange-500 text-zinc-950 font-extrabold px-6 py-3 rounded-xl cursor-pointer">إضافة رأي</button>
+            </form>
+            <div id="admin-reviews-list" class="space-y-3"></div>
+        </div>
+
+        <!-- Forms Section (Add Menu & Add Offer) -->
+        <div class="grid grid-cols-1 lg:grid-cols-2 gap-8">
+            
+            <!-- Add Menu Item Form -->
+            <div class="bg-zinc-900/50 border border-zinc-800 p-6 sm:p-8 rounded-3xl space-y-6">
+                <div class="flex items-center gap-3">
+                    <div class="w-10 h-10 rounded-xl bg-amber-500/20 text-amber-400 flex items-center justify-center"><i class="fa-solid fa-burger"></i></div>
+                    <h3 class="text-xl font-black text-white">إضافة صنف جديد للمنيو</h3>
+                </div>
+                
+                <form onsubmit="addMenuItem(event)" class="space-y-4">
+                    <div>
+                        <label class="block text-xs font-bold text-zinc-400 mb-1">اسم الوجبة</label>
+                        <input type="text" id="menu-name" required placeholder="مثال: تريبل سماش برجر" class="w-full bg-zinc-950 border border-zinc-800 rounded-xl px-4 py-3 text-sm text-white focus:border-amber-500 outline-none">
+                    </div>
+                    <div>
+                        <label class="block text-xs font-bold text-zinc-400 mb-1">السعر (ج.م)</label>
+                        <input type="number" id="menu-price" required placeholder="180" class="w-full bg-zinc-950 border border-zinc-800 rounded-xl px-4 py-3 text-sm text-white focus:border-amber-500 outline-none">
+                    </div>
+                    <div>
+                        <label class="block text-xs font-bold text-zinc-400 mb-1">صورة الوجبة</label>
+                        <input type="file" id="menu-img" accept="image/*" required class="w-full bg-zinc-950 border border-zinc-800 rounded-xl px-4 py-2.5 text-sm text-zinc-300 file:ml-3 file:border-0 file:rounded-lg file:bg-amber-500 file:px-3 file:py-2 file:text-zinc-950 file:font-bold">
+                    </div>
+                    <div>
+                        <label class="block text-xs font-bold text-zinc-400 mb-1">شارة الكارد (اختياري)</label>
+                        <input type="text" id="menu-badge" placeholder="الأكثر مبيعاً" class="w-full bg-zinc-950 border border-zinc-800 rounded-xl px-4 py-3 text-sm text-white focus:border-amber-500 outline-none">
+                    </div>
+                    <div>
+                        <label class="block text-xs font-bold text-zinc-400 mb-1">الوصف المختصر</label>
+                        <textarea id="menu-desc" required placeholder="مكونات الوجبة..." class="w-full bg-zinc-950 border border-zinc-800 rounded-xl px-4 py-3 text-sm text-white focus:border-amber-500 outline-none h-24 resize-none"></textarea>
+                    </div>
+                    <button type="submit" class="w-full bg-gradient-to-r from-amber-500 to-orange-500 text-zinc-950 font-extrabold py-3.5 rounded-xl transition shadow-lg shadow-amber-500/20 cursor-pointer">
+                        إضافة للمنيو
+                    </button>
+                </form>
+            </div>
+
+            <!-- Add Offer Form -->
+            <div class="bg-zinc-900/50 border border-zinc-800 p-6 sm:p-8 rounded-3xl space-y-6">
+                <div class="flex items-center gap-3">
+                    <div class="w-10 h-10 rounded-xl bg-amber-500/20 text-amber-400 flex items-center justify-center"><i class="fa-solid fa-bolt"></i></div>
+                    <h3 class="text-xl font-black text-white">إضافة عرض حصري جديد</h3>
+                </div>
+                
+                <form onsubmit="addOfferItem(event)" class="space-y-4">
+                    <div>
+                        <label class="block text-xs font-bold text-zinc-400 mb-1">عنوان العرض</label>
+                        <input type="text" id="offer-name" required placeholder="مثال: عرض العيلة الحصري" class="w-full bg-zinc-950 border border-zinc-800 rounded-xl px-4 py-3 text-sm text-white focus:border-amber-500 outline-none">
+                    </div>
+                    <div>
+                        <label class="block text-xs font-bold text-zinc-400 mb-1">السعر (ج.م)</label>
+                        <input type="number" id="offer-price" required placeholder="299" class="w-full bg-zinc-950 border border-zinc-800 rounded-xl px-4 py-3 text-sm text-white focus:border-amber-500 outline-none">
+                    </div>
+                    <div>
+                        <label class="block text-xs font-bold text-zinc-400 mb-1">صورة العرض</label>
+                        <input type="file" id="offer-img" accept="image/*" required class="w-full bg-zinc-950 border border-zinc-800 rounded-xl px-4 py-2.5 text-sm text-zinc-300 file:ml-3 file:border-0 file:rounded-lg file:bg-amber-500 file:px-3 file:py-2 file:text-zinc-950 file:font-bold">
+                    </div>
+                    <div>
+                        <label class="block text-xs font-bold text-zinc-400 mb-1">شارة العرض (اختياري)</label>
+                        <input type="text" id="offer-badge" placeholder="حراق نار" class="w-full bg-zinc-950 border border-zinc-800 rounded-xl px-4 py-3 text-sm text-white focus:border-amber-500 outline-none">
+                    </div>
+                    <div>
+                        <label class="block text-xs font-bold text-zinc-400 mb-1">تفاصيل العرض</label>
+                        <textarea id="offer-desc" required placeholder="محتويات العرض..." class="w-full bg-zinc-950 border border-zinc-800 rounded-xl px-4 py-3 text-sm text-white focus:border-amber-500 outline-none h-24 resize-none"></textarea>
+                    </div>
+                    <button type="submit" class="w-full bg-gradient-to-r from-amber-500 to-orange-500 text-zinc-950 font-extrabold py-3.5 rounded-xl transition shadow-lg shadow-amber-500/20 cursor-pointer">
+                        إضافة العرض
+                    </button>
+                </form>
+            </div>
+
+        </div>
+
+        <!-- Upload Menu PDF -->
+        <div class="bg-zinc-900/50 border border-zinc-800 p-6 sm:p-8 rounded-3xl space-y-5">
+            <div class="flex items-center gap-3">
+                <div class="w-10 h-10 rounded-xl bg-red-500/20 text-red-400 flex items-center justify-center"><i class="fa-solid fa-file-pdf"></i></div>
+                <div>
+                    <h3 class="text-xl font-black text-white">رفع ملف المنيو PDF</h3>
+                    <p class="text-xs text-zinc-400 mt-1">سيظهر زر تحميل المنيو بالهوم عند رفع ملف صالح.</p>
+                </div>
+            </div>
+            <form onsubmit="uploadMenuPdf(event)" class="flex flex-col sm:flex-row gap-3">
+                <input type="file" id="menu-pdf" accept="application/pdf" required class="flex-1 bg-zinc-950 border border-zinc-800 rounded-xl px-4 py-2.5 text-sm text-zinc-300 file:ml-3 file:border-0 file:rounded-lg file:bg-red-500 file:px-3 file:py-2 file:text-white file:font-bold">
+                <button type="submit" class="bg-gradient-to-r from-red-500 to-orange-500 text-white font-extrabold px-6 py-3 rounded-xl transition cursor-pointer">رفع ملف PDF</button>
+            </form>
+        </div>
+
+        <!-- Accounts Management -->
+        <div class="bg-zinc-900/50 border border-zinc-800 p-6 sm:p-8 rounded-3xl space-y-6">
+            <div class="flex items-center justify-between">
+                <div class="flex items-center gap-3">
+                    <div class="w-10 h-10 rounded-xl bg-amber-500/20 text-amber-400 flex items-center justify-center"><i class="fa-solid fa-users"></i></div>
+                    <h3 class="text-xl font-black text-white">حسابات الموقع وصلاحياتها</h3>
+                </div>
+                <button onclick="loadUsers()" class="text-xs text-amber-400 hover:text-amber-300 font-bold flex items-center gap-1 cursor-pointer">
+                    <i class="fa-solid fa-rotate"></i> تحديث الحسابات
+                </button>
+            </div>
+            <div class="overflow-x-auto">
+                <table class="w-full text-right text-sm">
+                    <thead class="bg-zinc-950/80 text-zinc-400 text-xs border-b border-zinc-800">
+                        <tr>
+                            <th class="p-4">الاسم</th>
+                            <th class="p-4">البريد الإلكتروني</th>
+                            <th class="p-4">الدور الحالي</th>
+                            <th class="p-4">تغيير الدور</th>
+                        </tr>
+                    </thead>
+                    <tbody id="users-table-body" class="divide-y divide-zinc-800/60">
+                        <tr><td colspan="4" class="text-center py-8 text-zinc-500">جاري تحميل الحسابات...</td></tr>
+                    </tbody>
+                </table>
+            </div>
+        </div>
+
+        <!-- Orders Management Section -->
+        <div class="bg-zinc-900/50 border border-zinc-800 p-6 sm:p-8 rounded-3xl space-y-6">
+            <div class="flex items-center justify-between">
+                <div class="flex items-center gap-3">
+                    <div class="w-10 h-10 rounded-xl bg-amber-500/20 text-amber-400 flex items-center justify-center"><i class="fa-solid fa-list-check"></i></div>
+                    <h3 class="text-xl font-black text-white">إدارة طلبات العملاء وتتبع حالتها</h3>
+                </div>
+                <button onclick="loadOrders()" class="text-xs text-amber-400 hover:text-amber-300 font-bold flex items-center gap-1 cursor-pointer">
+                    <i class="fa-solid fa-rotate"></i> تحديث الطلبات
+                </button>
+            </div>
+
+            <div class="overflow-x-auto">
+                <table class="w-full text-right text-sm">
+                    <thead class="bg-zinc-950/80 text-zinc-400 uppercase text-xs border-b border-zinc-800">
+                        <tr>
+                            <th class="p-4">رقم الطلب</th>
+                            <th class="p-4">العميل</th>
+                            <th class="p-4">العنوان والهاتف</th>
+                            <th class="p-4">الإجمالي</th>
+                            <th class="p-4">الحالة الحالية</th>
+                            <th class="p-4">تغيير الحالة</th>
+                        </tr>
+                    </thead>
+                    <tbody id="orders-table-body" class="divide-y divide-zinc-800/60">
+                        <tr>
+                            <td colspan="6" class="text-center py-8 text-zinc-500">جاري تحميل الطلبات...</td>
+                        </tr>
+                    </tbody>
+                </table>
+            </div>
+        </div>
+
+    </main>
+
+    <!-- Footer -->
+    <footer class="bg-zinc-900/80 border-t border-zinc-800 py-6 text-center text-xs text-zinc-500">
+        <p>© 2026 BurgerCraft Admin Dashboard. جميع الحقوق محفوظة.</p>
+    </footer>
+
+    <!-- Toast Notification -->
+    <div id="toast" class="fixed bottom-6 right-6 z-50 transform translate-y-32 opacity-0 transition-all duration-300 bg-zinc-900 border border-amber-500/40 text-white px-6 py-4 rounded-2xl shadow-2xl backdrop-blur-md flex items-center gap-3">
+        <div id="toast-icon" class="w-8 h-8 rounded-full bg-amber-500/20 text-amber-400 flex items-center justify-center"><i class="fa-solid fa-check"></i></div>
+        <div>
+            <h5 id="toast-title" class="font-bold text-sm">تم بنجاح</h5>
+            <p id="toast-msg" class="text-zinc-400 text-xs">رسالة توضيحية</p>
+        </div>
+    </div>
+
+    <script>
+        fetch('/api/session')
+            .then(res => res.json())
+            .then(session => {
+                if (!session.authenticated || session.user.role !== 'admin') {
+                    window.location.replace('login.html');
+                }
+            })
+            .catch(() => window.location.replace('login.html'));
+
+        function logout() {
+            localStorage.clear();
+            fetch('/api/logout', { method: 'POST' }).finally(() => {
+                window.location.href = 'login.html';
+            });
+        }
+
+        // تحميل البيانات الأولية
+        window.onload = function() {
+            loadStats();
+            loadOrders();
+            loadUsers();
+            loadPageContent();
+            loadManagedCards();
+            loadManagedReviews();
+        };
+
+        async function loadStats() {
+            try {
+                const res = await fetch('/api/menu');
+                const menu = await res.json();
+                document.getElementById('menu-count').innerText = menu.length;
+            } catch (e) {}
+        }
+
+        // إضافة صنف للمنيو
+        async function addMenuItem(e) {
+            e.preventDefault();
+            const image = document.getElementById('menu-img').files[0];
+            if (!image) {
+                showToast('خطأ', 'اختر صورة للوجبة');
+                return;
+            }
+
+            const formData = new FormData();
+            formData.append('name', document.getElementById('menu-name').value);
+            formData.append('price', document.getElementById('menu-price').value);
+            formData.append('desc', document.getElementById('menu-desc').value);
+            formData.append('badge', document.getElementById('menu-badge').value);
+            formData.append('image', image);
+
+            try {
+                const res = await fetch('/api/menu/upload', {
+                    method: 'POST',
+                    body: formData
+                });
+                const data = await res.json();
+                if(data.success) {
+                    showToast('نجاح', 'تمت إضافة الوجبة للمنيو بنجاح');
+                    e.target.reset();
+                    loadStats();
+                }
+            } catch (err) {
+                showToast('خطأ', 'تعذر الحفظ');
+            }
+        }
+
+        // إضافة عرض
+        async function addOfferItem(e) {
+            e.preventDefault();
+            const image = document.getElementById('offer-img').files[0];
+            if (!image) {
+                showToast('خطأ', 'اختر صورة للعرض');
+                return;
+            }
+
+            const formData = new FormData();
+            formData.append('name', document.getElementById('offer-name').value);
+            formData.append('price', document.getElementById('offer-price').value);
+            formData.append('desc', document.getElementById('offer-desc').value);
+            formData.append('badge', document.getElementById('offer-badge').value);
+            formData.append('image', image);
+
+            try {
+                const res = await fetch('/api/offers/upload', {
+                    method: 'POST',
+                    body: formData
+                });
+                const data = await res.json();
+                if(data.success) {
+                    showToast('نجاح', 'تمت إضافة العرض بنجاح');
+                    e.target.reset();
+                }
+            } catch (err) {
+                showToast('خطأ', 'تعذر الحفظ');
+            }
+        }
+
+        async function uploadMenuPdf(e) {
+            e.preventDefault();
+            const pdf = document.getElementById('menu-pdf').files[0];
+            if (!pdf) {
+                showToast('خطأ', 'اختر ملف PDF');
+                return;
+            }
+
+            const formData = new FormData();
+            formData.append('pdf', pdf);
+
+            try {
+                const res = await fetch('/api/menu-pdf/upload', {
+                    method: 'POST',
+                    body: formData
+                });
+                const data = await res.json();
+                if (data.success) {
+                    showToast('نجاح', 'تم رفع ملف المنيو PDF بنجاح');
+                    e.target.reset();
+                } else {
+                    showToast('خطأ', data.message || 'تعذر رفع الملف');
+                }
+            } catch (err) {
+                showToast('خطأ', 'تعذر رفع ملف PDF');
+            }
+        }
+
+        async function loadPageContent() {
+            try {
+                const content = await (await fetch('/api/page-content')).json();
+                const fields = {
+                    'content-hero-title': content.heroTitle,
+                    'content-hero-highlight': content.heroHighlight,
+                    'content-hero-text': content.heroText,
+                    'content-offers-title': content.offersTitle,
+                    'content-offers-text': content.offersText,
+                    'content-about-badge': content.aboutBadge,
+                    'content-about-title': content.aboutTitle,
+                    'content-about-text': content.aboutText,
+                    'content-about-image': content.aboutImage,
+                    'content-menu-title': content.menuTitle,
+                    'content-menu-text': content.menuText,
+                    'content-reviews-title': content.reviewsTitle,
+                    'content-footer-text': content.footerText
+                };
+                Object.entries(fields).forEach(([id, value]) => {
+                    if (document.getElementById(id) && value !== undefined) document.getElementById(id).value = value;
+                });
+            } catch (e) {}
+        }
+
+        async function savePageContent(e) {
+            e.preventDefault();
+            const content = {
+                heroTitle: document.getElementById('content-hero-title').value,
+                heroHighlight: document.getElementById('content-hero-highlight').value,
+                heroText: document.getElementById('content-hero-text').value,
+                offersTitle: document.getElementById('content-offers-title').value,
+                offersText: document.getElementById('content-offers-text').value,
+                aboutBadge: document.getElementById('content-about-badge').value,
+                aboutTitle: document.getElementById('content-about-title').value,
+                aboutText: document.getElementById('content-about-text').value,
+                aboutImage: document.getElementById('content-about-image').value,
+                menuTitle: document.getElementById('content-menu-title').value,
+                menuText: document.getElementById('content-menu-text').value,
+                reviewsTitle: document.getElementById('content-reviews-title').value,
+                footerText: document.getElementById('content-footer-text').value
+            };
+            const res = await fetch('/api/page-content', {
+                method: 'PUT',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify(content)
+            });
+            const data = await res.json();
+            showToast(data.success ? 'نجاح' : 'خطأ', data.success ? 'تم حفظ عناصر الصفحة الرئيسية' : data.message);
+        }
+
+        async function loadManagedCards() {
+            const [menuRes, offersRes] = await Promise.all([fetch('/api/menu'), fetch('/api/offers')]);
+            const menu = await menuRes.json();
+            const offers = await offersRes.json();
+
+            document.getElementById('admin-menu-list').innerHTML = menu.map(item => `
+                <div class="border border-zinc-800 rounded-2xl p-3 space-y-2 bg-zinc-950/40">
+                    <input id="menu-name-${item.id}" value="${escapeHtml(item.name)}" class="admin-input">
+                    <div class="grid grid-cols-2 gap-2"><input id="menu-price-${item.id}" type="number" value="${item.price}" class="admin-input"><input id="menu-badge-${item.id}" value="${escapeHtml(item.badge || '')}" placeholder="الشارة" class="admin-input"></div>
+                    <textarea id="menu-desc-${item.id}" class="admin-input h-20">${escapeHtml(item.desc)}</textarea>
+                    <div class="flex gap-2"><button onclick="updateManagedItem('menu', '${item.id}')" class="flex-1 bg-amber-500 text-zinc-950 font-bold py-2 rounded-xl">حفظ</button><button onclick="deleteManagedItem('menu', '${item.id}')" class="bg-red-500/20 text-red-400 px-4 rounded-xl">حذف</button></div>
+                </div>
+            `).join('');
+
+            document.getElementById('admin-offers-list').innerHTML = offers.map(item => `
+                <div class="border border-zinc-800 rounded-2xl p-3 space-y-2 bg-zinc-950/40">
+                    <input id="offer-name-${item.id}" value="${escapeHtml(item.name)}" class="admin-input">
+                    <div class="grid grid-cols-2 gap-2"><input id="offer-price-${item.id}" type="number" value="${item.price}" class="admin-input"><input id="offer-badge-${item.id}" value="${escapeHtml(item.badge || '')}" placeholder="الشارة" class="admin-input"></div>
+                    <textarea id="offer-desc-${item.id}" class="admin-input h-20">${escapeHtml(item.desc)}</textarea>
+                    <div class="flex gap-2"><button onclick="updateManagedItem('offer', '${item.id}')" class="flex-1 bg-amber-500 text-zinc-950 font-bold py-2 rounded-xl">حفظ</button><button onclick="deleteManagedItem('offer', '${item.id}')" class="bg-red-500/20 text-red-400 px-4 rounded-xl">حذف</button></div>
+                </div>
+            `).join('');
+        }
+
+        function escapeHtml(value) {
+            const div = document.createElement('div');
+            div.textContent = value || '';
+            return div.innerHTML;
+        }
+
+        async function updateManagedItem(type, id) {
+            const prefix = type === 'menu' ? 'menu' : 'offer';
+            const name = document.getElementById(`${prefix}-name-${id}`).value;
+            const price = document.getElementById(`${prefix}-price-${id}`).value;
+            const desc = document.getElementById(`${prefix}-desc-${id}`).value;
+            const badge = document.getElementById(`${prefix}-badge-${id}`).value;
+            const lists = type === 'menu' ? await (await fetch('/api/menu')).json() : await (await fetch('/api/offers')).json();
+            const current = lists.find(item => String(item.id) === String(id));
+            const res = await fetch(`/api/${type === 'menu' ? 'menu' : 'offers'}/${id}`, {
+                method: 'PUT',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ name, price, desc, badge, img: current?.img })
+            });
+            const data = await res.json();
+            showToast(data.success ? 'نجاح' : 'خطأ', data.success ? 'تم حفظ التعديلات' : data.message);
+            if (data.success) loadManagedCards();
+        }
+
+        async function deleteManagedItem(type, id) {
+            if (!confirm('هل تريد حذف هذا العنصر؟')) return;
+            const endpoint = type === 'menu' ? 'menu' : 'offers';
+            const res = await fetch(`/api/${endpoint}/${id}`, { method: 'DELETE' });
+            const data = await res.json();
+            showToast(data.success ? 'نجاح' : 'خطأ', data.success ? 'تم الحذف' : data.message);
+            if (data.success) loadManagedCards();
+        }
+
+        async function loadManagedReviews() {
+            const reviews = await (await fetch('/api/reviews')).json();
+            document.getElementById('admin-reviews-list').innerHTML = reviews.map(review => `
+                <div class="border border-zinc-800 rounded-2xl p-3 grid grid-cols-1 md:grid-cols-[140px_1fr_90px_auto] gap-2 items-center bg-zinc-950/40">
+                    <input id="review-name-${review.id}" value="${escapeHtml(review.name)}" class="admin-input">
+                    <textarea id="review-text-${review.id}" class="admin-input h-16">${escapeHtml(review.text)}</textarea>
+                    <input id="review-rating-${review.id}" type="number" min="1" max="5" value="${review.rating}" class="admin-input">
+                    <div class="flex gap-2"><button onclick="updateReview('${review.id}')" class="bg-amber-500 text-zinc-950 font-bold px-3 py-2 rounded-xl">حفظ</button><button onclick="deleteReview('${review.id}')" class="bg-red-500/20 text-red-400 px-3 py-2 rounded-xl">حذف</button></div>
+                </div>
+            `).join('');
+        }
+
+        async function addReview(e) {
+            e.preventDefault();
+            const res = await fetch('/api/reviews', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                    name: document.getElementById('review-name').value,
+                    text: document.getElementById('review-text').value,
+                    rating: document.getElementById('review-rating').value
+                })
+            });
+            const data = await res.json();
+            if (data.success) { e.target.reset(); loadManagedReviews(); }
+            showToast(data.success ? 'نجاح' : 'خطأ', data.success ? 'تم إضافة الرأي' : data.message);
+        }
+
+        async function updateReview(id) {
+            const res = await fetch(`/api/reviews/${id}`, {
+                method: 'PUT',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                    name: document.getElementById(`review-name-${id}`).value,
+                    text: document.getElementById(`review-text-${id}`).value,
+                    rating: document.getElementById(`review-rating-${id}`).value
+                })
+            });
+            const data = await res.json();
+            showToast(data.success ? 'نجاح' : 'خطأ', data.success ? 'تم تعديل الرأي' : data.message);
+            if (data.success) loadManagedReviews();
+        }
+
+        async function deleteReview(id) {
+            if (!confirm('هل تريد حذف هذا الرأي؟')) return;
+            const res = await fetch(`/api/reviews/${id}`, { method: 'DELETE' });
+            const data = await res.json();
+            showToast(data.success ? 'نجاح' : 'خطأ', data.success ? 'تم حذف الرأي' : data.message);
+            if (data.success) loadManagedReviews();
+        }
+
+        async function loadUsers() {
+            try {
+                const res = await fetch('/api/users');
+                const users = await res.json();
+                const tbody = document.getElementById('users-table-body');
+
+                if (!users.length) {
+                    tbody.innerHTML = '<tr><td colspan="4" class="text-center py-8 text-zinc-500">لا توجد حسابات مستخدمين حتى الآن</td></tr>';
+                    return;
+                }
+
+                tbody.innerHTML = users.map(user => `
+                    <tr class="hover:bg-zinc-900/40 transition">
+                        <td class="p-4 font-bold text-white">${user.name}</td>
+                        <td class="p-4 text-zinc-300">${user.email}</td>
+                        <td class="p-4"><span class="px-3 py-1 rounded-full text-xs font-bold ${user.role === 'admin' ? 'bg-amber-500/20 text-amber-400 border border-amber-500/30' : 'bg-zinc-800 text-zinc-300 border border-zinc-700'}">${user.role === 'admin' ? 'أدمن' : 'عميل'}</span></td>
+                        <td class="p-4">
+                            <select onchange="updateUserRole('${user.id}', this.value)" class="bg-zinc-950 border border-zinc-800 text-xs rounded-xl px-3 py-2 text-white focus:border-amber-500 outline-none">
+                                <option value="client" ${user.role !== 'admin' ? 'selected' : ''}>عميل</option>
+                                <option value="admin" ${user.role === 'admin' ? 'selected' : ''}>أدمن</option>
+                            </select>
+                        </td>
+                    </tr>
+                `).join('');
+            } catch (e) {
+                showToast('خطأ', 'تعذر تحميل الحسابات');
+            }
+        }
+
+        async function updateUserRole(userId, role) {
+            try {
+                const res = await fetch(`/api/users/${userId}`, {
+                    method: 'PUT',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ role })
+                });
+                const data = await res.json();
+                if (data.success) {
+                    showToast('نجاح', 'تم تعديل دور الحساب بنجاح');
+                    loadUsers();
+                } else {
+                    showToast('خطأ', data.message || 'تعذر تعديل الدور');
+                }
+            } catch (e) {
+                showToast('خطأ', 'تعذر تعديل دور الحساب');
+            }
+        }
+
+        // جلب وعرض الأوردرات
+        async function loadOrders() {
+            try {
+                const res = await fetch('/api/orders');
+                const orders = await res.json();
+                
+                document.getElementById('orders-count').innerText = orders.length;
+                const tbody = document.getElementById('orders-table-body');
+
+                if (orders.length === 0) {
+                    tbody.innerHTML = '<tr><td colspan="6" class="text-center py-8 text-zinc-500">لا توجد طلبات حتى الآن</td></tr>';
+                    return;
+                }
+
+                let html = '';
+                orders.reverse().forEach(order => {
+                    let badgeColor = 'bg-amber-500/20 text-amber-400 border-amber-500/30';
+                    if (order.status === 'في الطريق') badgeColor = 'bg-blue-500/20 text-blue-400 border-blue-500/30';
+                    if (order.status === 'تم التسليم') badgeColor = 'bg-emerald-500/20 text-emerald-400 border-emerald-500/30';
+
+                    html += `
+                    <tr class="hover:bg-zinc-900/40 transition">
+                        <td class="p-4 font-bold text-amber-400">${order.id}</td>
+                        <td class="p-4 font-bold text-white">${order.name}</td>
+                        <td class="p-4 text-zinc-300 text-xs">${order.phone}<br>${order.address}</td>
+                        <td class="p-4 font-black text-amber-400">${order.total} ج.م</td>
+                        <td class="p-4">
+                            <span class="px-3 py-1 rounded-full text-xs font-bold border ${badgeColor}">${order.status}</span>
+                        </td>
+                        <td class="p-4">
+                            <select onchange="updateOrderStatus('${order.id}', this.value)" class="bg-zinc-950 border border-zinc-800 text-xs rounded-xl px-3 py-2 text-white focus:border-amber-500 outline-none">
+                                <option value="قيد التجهيز" ${order.status === 'قيد التجهيز' ? 'selected' : ''}>قيد التجهيز</option>
+                                <option value="في الطريق" ${order.status === 'في الطريق' ? 'selected' : ''}>في الطريق</option>
+                                <option value="تم التسليم" ${order.status === 'تم التسليم' ? 'selected' : ''}>تم التسليم</option>
+                            </select>
+                        </td>
+                    </tr>
+                    `;
+                });
+                tbody.innerHTML = html;
+            } catch (e) {
+                console.error(e);
+            }
+        }
+
+        // تحديث حالة الطلب
+        async function updateOrderStatus(orderId, newStatus) {
+            try {
+                const res = await fetch(`/api/orders/${orderId}`, {
+                    method: 'PUT',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ status: newStatus })
+                });
+                const data = await res.json();
+                if(data.success) {
+                    showToast('تحديث', 'تم تغيير حالة الطلب بنجاح');
+                    loadOrders();
+                }
+            } catch(e) {
+                showToast('خطأ', 'فشل تحديث الحالة');
+            }
+        }
+
+        function showToast(title, msg) {
+            const toast = document.getElementById('toast');
+            document.getElementById('toast-title').innerText = title;
+            document.getElementById('toast-msg').innerText = msg;
+            toast.classList.remove('translate-y-32', 'opacity-0');
+            setTimeout(() => {
+                toast.classList.add('translate-y-32', 'opacity-0');
+            }, 3000);
+        }
+    </script>
+</body>
+</html>
