@@ -1,18 +1,1 @@
-[
-  {
-    "id": 1795897749019,
-    "name": "mohamed mohy",
-    "email": "mmhy1422@gmail.com",
-    "password": "scrypt$aa54423440b5e97bc4535416b72aa088$a5a46cf4efc99e6bb298b5c00143fe8f778c899dd9000dfeda99c804b156ee19d0899278e362b224cdee7ae535edb426f511155b7d0bb98853ebac64dcd36f77",
-    "role": "client",
-    "createdAt": "2026-11-28T20:29:09.124Z"
-  },
-  {
-    "id": 1795898964006,
-    "name": "ibrahim Al-Kattan",
-    "email": "ibrahim.mostaf@gmail.com",
-    "password": "scrypt$e91af3b1f1c2ec11cc46956c20846f95$5c7136ecfb582e7484d40f9c4f5290f7ee38a92546a7de2c23a4c94120448828f7ad56f2a61b374d60917c6fbfe731a7aa7367d3badec0b20d6ac861352e47f6",
-    "role": "client",
-    "createdAt": "2026-11-28T20:49:24.077Z"
-  }
-]
+[]
